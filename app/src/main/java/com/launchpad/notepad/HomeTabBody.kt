@@ -10,58 +10,49 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
 fun HomeTabBody(
-    tab: LpTab, notes: List<LpNote>, todos: List<LpTodo>, syncCode: String, p: LpPalette,
+    tab: LpTab, notes: List<LpNote>, todos: List<LpTodo>, todoTitle: String, reminderAt: Long,
+    syncCode: String, p: LpPalette,
     onNewNote: () -> Unit, onAddNote: (String) -> Unit, onOpenNote: (LpNote) -> Unit,
-    onToggleShare: (String) -> Unit, onAddTodo: (String) -> Unit, onToggleTodo: (String) -> Unit
+    onToggleShare: (String) -> Unit, onAddTodos: (List<String>) -> Unit,
+    onToggleTodo: (String) -> Unit, onEditTodo: (LpTodo) -> Unit,
+    onOpenReminder: () -> Unit, onOpenRename: () -> Unit
 ) {
     val onAcc = if (p.isDark) Color(0xFF181612) else Color.White
-    var draft by remember(tab) { mutableStateOf("") }
+    var draft by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (tab == LpTab.NOTES || tab == LpTab.TODOS) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(draft, { draft = it }, placeholder = { Text(if (tab == LpTab.NOTES) "Note title (or tap + New)" else "Do something new...", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(1f))
-                Button({
-                    val t = draft.trim()
-                    if (tab == LpTab.NOTES) { if (t.isEmpty()) onNewNote() else { onAddNote(t); draft = "" } }
-                    else if (t.isNotEmpty()) { onAddTodo(t); draft = "" }
-                }, colors = ButtonDefaults.buttonColors(containerColor = p.accent)) {
-                    Text(if (tab == LpTab.NOTES && draft.isBlank()) "+ New" else "+ Add", color = onAcc, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
         when (tab) {
-            LpTab.NOTES -> if (notes.isEmpty()) EmptyTabCard("No notes yet", "Tap + New above to open the Note Editor (B / I / U / Font).", p)
-                else notes.forEach { n -> NoteListCard(n, p.card, p, { onOpenNote(n) }, { onToggleShare(n.id) }) }
-            LpTab.TODOS -> {
-                val open = todos.filter { !it.done }; val done = todos.filter { it.done }
-                Text("${open.size} remaining · done items sink to the bottom", fontSize = 11.sp, color = p.sub)
-                if (todos.isEmpty()) EmptyTabCard("Nothing here yet", "Add an item above. Paste-split & reminders Phase 5-il varum.", p) else {
-                    open.forEach { t -> TodoRowCard(t, p) { onToggleTodo(t.id) } }
-                    if (done.isNotEmpty()) {
-                        Text("COMPLETED · ${done.size}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = p.sub)
-                        done.forEach { t -> TodoRowCard(t, p) { onToggleTodo(t.id) } }
+            LpTab.NOTES -> {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(draft, { draft = it }, placeholder = { Text("Note title (or tap + New)", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(1f))
+                    Button({
+                        val t = draft.trim()
+                        if (t.isEmpty()) onNewNote() else { onAddNote(t); draft = "" }
+                    }, colors = ButtonDefaults.buttonColors(containerColor = p.accent)) {
+                        Text(if (draft.isBlank()) "+ New" else "+ Add", color = onAcc, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+                if (notes.isEmpty()) EmptyCard("No notes yet", "Tap + New above to open the Note Editor (B / I / U / Font).", p)
+                else notes.forEach { n -> NoteCard(n, p.card, p, { onOpenNote(n) }, { onToggleShare(n.id) }) }
             }
+            LpTab.TODOS -> TodoTabView(todoTitle, reminderAt, todos, p, onAddTodos, onToggleTodo, onEditTodo, onOpenReminder, onOpenRename)
             LpTab.SHARED -> {
                 val shared = notes.filter { it.shared }
                 Text("Encrypted sync code: $syncCode", fontSize = 11.sp, color = p.accent, fontWeight = FontWeight.SemiBold)
-                if (shared.isEmpty()) EmptyTabCard("No shared notes", "Note Editor-il 'Share this note' ON cheyyuka.", p)
-                else shared.forEach { n -> NoteListCard(n, p.hero, p, { onOpenNote(n) }, { onToggleShare(n.id) }) }
+                if (shared.isEmpty()) EmptyCard("No shared notes", "Note Editor-il 'Share this note' ON cheyyuka.", p)
+                else shared.forEach { n -> NoteCard(n, p.hero, p, { onOpenNote(n) }, { onToggleShare(n.id) }) }
             }
         }
     }
 }
 
 @Composable
-private fun NoteListCard(n: LpNote, bg: Color, p: LpPalette, onOpen: () -> Unit, onToggleShare: () -> Unit) {
+private fun NoteCard(n: LpNote, bg: Color, p: LpPalette, onOpen: () -> Unit, onToggleShare: () -> Unit) {
     val heading = n.title.ifBlank { n.body.lineSequence().firstOrNull()?.take(40) ?: "Untitled" }
     val preview = n.body.replace("\n", " ").trim()
     Surface(shape = RoundedCornerShape(14.dp), color = bg, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
@@ -77,17 +68,7 @@ private fun NoteListCard(n: LpNote, bg: Color, p: LpPalette, onOpen: () -> Unit,
 }
 
 @Composable
-private fun TodoRowCard(t: LpTodo, p: LpPalette, onClick: () -> Unit) {
-    Surface(shape = RoundedCornerShape(14.dp), color = p.card, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (t.done) "✓" else "○", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (t.done) p.ok else p.accent)
-            Text(t.text, fontSize = 14.sp, color = if (t.done) p.sub else p.txt, textDecoration = if (t.done) TextDecoration.LineThrough else TextDecoration.None, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun EmptyTabCard(title: String, desc: String, p: LpPalette) {
+private fun EmptyCard(title: String, desc: String, p: LpPalette) {
     Surface(shape = RoundedCornerShape(16.dp), color = p.card, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.txt)
