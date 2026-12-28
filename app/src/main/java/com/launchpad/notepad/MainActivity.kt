@@ -38,57 +38,60 @@ private fun LaunchpadShell(resumeTick: Int, onDismiss: () -> Unit) {
     val dm = ctx.resources.displayMetrics; val den = LocalDensity.current
     val mH = with(den) { ((15f / 25.4f) * dm.xdpi).toDp() }
     val mV = with(den) { ((15f / 25.4f) * dm.ydpi).toDp() }
+    var theme by remember { mutableStateOf(ThemeStore.load(ctx)) }
+    val p = ThemeStore.palette(theme); val onAcc = if (p.isDark) Color(0xFF181612) else Color.White
+    val scheme = if (p.isDark) darkColorScheme(primary = p.accent, background = p.bg, surface = p.card, onBackground = p.txt, onSurface = p.txt)
+                 else lightColorScheme(primary = p.accent, background = p.bg, surface = p.card, onBackground = p.txt, onSurface = p.txt)
     val hasOverlay = remember(resumeTick) { Settings.canDrawOverlays(ctx) }
     val canInstall = remember(resumeTick) { AutoUpdater.canInstallPackages(ctx) }
     var bubbleOn by remember(resumeTick) { mutableStateOf(ctx.getSharedPreferences(LaunchpadOverlayService.PREFS, Context.MODE_PRIVATE).getBoolean(LaunchpadOverlayService.KEY_ENABLED, false)) }
     var user by remember { mutableStateOf(AuthStore.getCurrentUser(ctx)) }
     var cfg by remember { mutableStateOf(CloudSyncClient.getConfig(ctx)) }
+    var tab by remember { mutableStateOf(LpTab.NOTES) }
+    var notes by remember { mutableStateOf(LpStore.loadNotes(ctx)) }
+    var todos by remember { mutableStateOf(LpStore.loadTodos(ctx)) }
     var showProfile by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
-    var checking by remember { mutableStateOf(false) }
-    var checkMsg by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }; var checkMsg by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { AutoUpdater.checkForUpdate()?.let { updateInfo = it } }
-
-    val bg = Color(0xFFF7F3E8); val card = Color(0xFFECE7D9); val hero = Color(0xFFF1E3CF)
-    val accent = Color(0xFFD4942A); val okCol = Color(0xFF2E7D52); val errCol = Color(0xFFB33939)
-    val txt = Color(0xFF1F1D18); val sub = Color(0xFF6B6559); val borderCol = Color(0xFFD5CEBE)
     val doCheck: () -> Unit = { if (!checking) { checking = true; checkMsg = null; scope.launch {
         val r = AutoUpdater.checkForUpdate(); checking = false
-        if (r != null) updateInfo = r else checkMsg = "Latest version (v${BuildConfig.VERSION_NAME})"
+        if (r != null) updateInfo = r else checkMsg = "Latest (v${BuildConfig.VERSION_NAME})"
     } } }
-
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onDismiss() }) {
-        Surface(Modifier.fillMaxSize().padding(horizontal = mH, vertical = mV).imePadding().border(1.dp, borderCol, RoundedCornerShape(24.dp)).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}, shape = RoundedCornerShape(24.dp), color = bg, tonalElevation = 8.dp) {
-            Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Launchpad", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = txt, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("v${BuildConfig.VERSION_NAME} · ${if (cfg.enabled) "● Cloud sync" else "● Local vault"}", fontSize = 11.sp, color = if (cfg.enabled) okCol else sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Box(Modifier.size(38.dp).clip(CircleShape).background(accent).clickable { if (user != null) showProfile = true }, contentAlignment = Alignment.Center) {
-                            Text(user?.let { AuthStore.getInitials(it.name) } ?: "LP", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        }
-                    }
-                    updateInfo?.let { UpdateBanner(it, canInstall, hero, accent, okCol, errCol, txt, sub) { updateInfo = null } }
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val u = user
-                        if (u == null) AuthPanel(card, accent, errCol, txt, sub) { user = it } else {
-                            BubbleCard(hasOverlay, bubbleOn, card, accent, txt, sub) { bubbleOn = it }
-                            SyncCard(u, cfg, card, accent, okCol, txt, sub, borderCol, checking, checkMsg, { cfg = it }, doCheck)
-                            Surface(shape = RoundedCornerShape(16.dp), color = card, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Phase 2 Ready · ${u.name}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = accent)
-                                    Text("Phase 3–6 updates app open aakumbol auto-update aayi varum.", fontSize = 12.sp, color = sub)
-                                }
+    MaterialTheme(colorScheme = scheme) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onDismiss() }) {
+            Surface(Modifier.fillMaxSize().padding(horizontal = mH, vertical = mV).imePadding().border(1.dp, p.border, RoundedCornerShape(24.dp)).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}, shape = RoundedCornerShape(24.dp), color = p.bg, tonalElevation = 8.dp) {
+                Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Launchpad", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = p.txt, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("v${BuildConfig.VERSION_NAME} · ${if (cfg.enabled) "● Cloud sync" else "● Local vault"}", fontSize = 11.sp, color = if (cfg.enabled) p.ok else p.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Box(Modifier.size(38.dp).clip(CircleShape).background(p.accent).clickable { if (user != null) showProfile = true }, contentAlignment = Alignment.Center) {
+                                Text(user?.let { AuthStore.getInitials(it.name) } ?: "LP", color = onAcc, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
                         }
+                        updateInfo?.let { UpdateBanner(it, canInstall, p.hero, p.accent, p.ok, p.err, p.txt, p.sub) { updateInfo = null } }
+                        val u = user
+                        if (u == null) Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { AuthPanel(p.card, p.accent, p.err, p.txt, p.sub) { user = it } } else {
+                            TabHeader(tab, mapOf(LpTab.NOTES to notes.size, LpTab.TODOS to todos.count { !it.done }, LpTab.SHARED to notes.count { it.shared }), p) { tab = it }
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                HomeTabBody(tab, notes, todos, u.syncCode, p,
+                                    onAddNote = { title -> val next = listOf(LpNote(title = title, body = "")) + notes; notes = next; LpStore.saveNotes(ctx, next) },
+                                    onToggleShare = { id -> val next = notes.map { if (it.id == id) it.copy(shared = !it.shared, updatedAt = System.currentTimeMillis()) else it }; notes = next; LpStore.saveNotes(ctx, next) },
+                                    onAddTodo = { text -> val next = listOf(LpTodo(text = text)) + todos; todos = next; LpStore.saveTodos(ctx, next) },
+                                    onToggleTodo = { id -> val next = todos.map { if (it.id == id) it.copy(done = !it.done, updatedAt = System.currentTimeMillis()) else it }; todos = next; LpStore.saveTodos(ctx, next) }
+                                )
+                                BubbleCard(hasOverlay, bubbleOn, p.card, p.accent, p.txt, p.sub) { bubbleOn = it }
+                                SyncCard(u, cfg, p.card, p.accent, p.ok, p.txt, p.sub, p.border, checking, checkMsg, { cfg = it }, doCheck)
+                            }
+                        }
+                        OutlinedButton(onDismiss, Modifier.fillMaxWidth()) { Text("Close Panel", color = p.txt) }
                     }
-                    OutlinedButton(onDismiss, Modifier.fillMaxWidth()) { Text("Close Panel", color = txt) }
+                    val pu = user
+                    if (showProfile && pu != null) ProfileOverlay(pu, theme, p, { t -> theme = t; ThemeStore.save(ctx, t) }, doCheck, { AuthStore.logout(ctx); user = null; showProfile = false }) { showProfile = false }
                 }
-                val pu = user
-                if (showProfile && pu != null) ProfileOverlay(pu, bg, borderCol, accent, errCol, txt, sub, doCheck, { AuthStore.logout(ctx); user = null; showProfile = false }) { showProfile = false }
             }
         }
     }

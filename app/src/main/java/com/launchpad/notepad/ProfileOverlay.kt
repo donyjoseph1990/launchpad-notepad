@@ -1,8 +1,6 @@
 package com.launchpad.notepad
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,33 +16,45 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun ProfileOverlay(
-    user: LaunchpadUser, bgCard: Color, borderCol: Color, accent: Color,
-    errCol: Color, txt: Color, sub: Color,
-    onCheckUpdate: () -> Unit, onLogout: () -> Unit, onClose: () -> Unit
+    user: LaunchpadUser, currentTheme: LaunchpadTheme, p: LpPalette,
+    onSelectTheme: (LaunchpadTheme) -> Unit, onCheckUpdate: () -> Unit,
+    onLogout: () -> Unit, onClose: () -> Unit
 ) {
+    val onAcc = if (p.isDark) Color(0xFF181612) else Color.White
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onClose() },
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(20.dp), color = bgCard,
-            modifier = Modifier.fillMaxWidth().padding(18.dp)
-                .border(1.dp, borderCol, RoundedCornerShape(20.dp))
+            shape = RoundedCornerShape(20.dp), color = p.bg,
+            modifier = Modifier.fillMaxWidth().padding(14.dp)
+                .border(1.dp, p.border, RoundedCornerShape(20.dp))
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(user.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = txt)
-                Text("Mobile: ${user.phone}", fontSize = 12.sp, color = sub)
-                Text("Email: ${user.email}", fontSize = 12.sp, color = sub)
-                Text("Sync Code: ${user.syncCode}", fontSize = 12.sp, color = accent, fontWeight = FontWeight.SemiBold)
-                Text("Version: v${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = sub)
-                Spacer(Modifier.height(4.dp))
-                Button({ onClose(); onCheckUpdate() }, colors = ButtonDefaults.buttonColors(containerColor = accent), modifier = Modifier.fillMaxWidth()) {
-                    Text("Check for Updates", color = Color.White, fontSize = 12.sp)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(user.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = p.txt)
+                Text("${user.phone} · ${user.email}", fontSize = 11.sp, color = p.sub)
+                Text("Sync: ${user.syncCode} · v${BuildConfig.VERSION_NAME}", fontSize = 11.sp, color = p.accent, fontWeight = FontWeight.SemiBold)
+                HorizontalDivider(color = p.border)
+                Text("Themes (5 Themes)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.txt)
+                LaunchpadTheme.entries.forEach { t ->
+                    val sel = t == currentTheme
+                    Row(
+                        Modifier.fillMaxWidth().background(if (sel) p.hero else Color.Transparent, RoundedCornerShape(10.dp))
+                            .clickable { onSelectTheme(t) }.padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(t.label, fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, color = p.txt)
+                        if (sel) Text("✓", color = p.accent, fontWeight = FontWeight.Bold)
+                    }
                 }
-                OutlinedButton(onLogout, modifier = Modifier.fillMaxWidth()) { Text("Logout", color = errCol, fontSize = 12.sp) }
-                TextButton(onClose, modifier = Modifier.align(Alignment.End)) { Text("Close", color = sub) }
+                HorizontalDivider(color = p.border)
+                Button({ onClose(); onCheckUpdate() }, colors = ButtonDefaults.buttonColors(containerColor = p.accent), modifier = Modifier.fillMaxWidth()) {
+                    Text("Check for Updates", color = onAcc, fontSize = 12.sp)
+                }
+                OutlinedButton(onLogout, modifier = Modifier.fillMaxWidth()) { Text("Logout", color = p.err, fontSize = 12.sp) }
+                TextButton(onClose, modifier = Modifier.align(Alignment.End)) { Text("Close", color = p.sub) }
             }
         }
     }
