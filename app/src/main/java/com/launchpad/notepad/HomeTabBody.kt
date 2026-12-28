@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -17,32 +18,27 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun HomeTabBody(
     tab: LpTab, notes: List<LpNote>, todos: List<LpTodo>, syncCode: String, p: LpPalette,
-    onAddNote: (String) -> Unit, onToggleShare: (String) -> Unit,
-    onAddTodo: (String) -> Unit, onToggleTodo: (String) -> Unit
+    onNewNote: () -> Unit, onAddNote: (String) -> Unit, onOpenNote: (LpNote) -> Unit,
+    onToggleShare: (String) -> Unit, onAddTodo: (String) -> Unit, onToggleTodo: (String) -> Unit
 ) {
     val onAcc = if (p.isDark) Color(0xFF181612) else Color.White
     var draft by remember(tab) { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (tab == LpTab.NOTES || tab == LpTab.TODOS) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(draft, { draft = it }, placeholder = { Text(if (tab == LpTab.NOTES) "Quick note title..." else "Do something new...", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(draft, { draft = it }, placeholder = { Text(if (tab == LpTab.NOTES) "Note title (or tap + New)" else "Do something new...", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(1f))
                 Button({
                     val t = draft.trim()
-                    if (t.isNotEmpty()) { if (tab == LpTab.NOTES) onAddNote(t) else onAddTodo(t); draft = "" }
-                }, colors = ButtonDefaults.buttonColors(containerColor = p.accent)) { Text("+ Add", color = onAcc, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                    if (tab == LpTab.NOTES) { if (t.isEmpty()) onNewNote() else { onAddNote(t); draft = "" } }
+                    else if (t.isNotEmpty()) { onAddTodo(t); draft = "" }
+                }, colors = ButtonDefaults.buttonColors(containerColor = p.accent)) {
+                    Text(if (tab == LpTab.NOTES && draft.isBlank()) "+ New" else "+ Add", color = onAcc, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
         when (tab) {
-            LpTab.NOTES -> if (notes.isEmpty()) EmptyTabCard("No notes yet", "Add a quick note above. Rich editor (B/I/U/Font) Phase 4-il varum.", p)
-                else notes.forEach { n -> Surface(shape = RoundedCornerShape(14.dp), color = p.card, modifier = Modifier.fillMaxWidth().clickable { onToggleShare(n.id) }) {
-                    Row(Modifier.padding(12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(n.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.txt, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (n.body.isNotBlank()) Text(n.body, fontSize = 12.sp, color = p.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Text(if (n.shared) "● Shared" else "Share", fontSize = 11.sp, color = if (n.shared) p.ok else p.accent, fontWeight = FontWeight.SemiBold)
-                    }
-                } }
+            LpTab.NOTES -> if (notes.isEmpty()) EmptyTabCard("No notes yet", "Tap + New above to open the Note Editor (B / I / U / Font).", p)
+                else notes.forEach { n -> NoteListCard(n, p.card, p, { onOpenNote(n) }, { onToggleShare(n.id) }) }
             LpTab.TODOS -> {
                 val open = todos.filter { !it.done }; val done = todos.filter { it.done }
                 Text("${open.size} remaining · done items sink to the bottom", fontSize = 11.sp, color = p.sub)
@@ -57,14 +53,25 @@ fun HomeTabBody(
             LpTab.SHARED -> {
                 val shared = notes.filter { it.shared }
                 Text("Encrypted sync code: $syncCode", fontSize = 11.sp, color = p.accent, fontWeight = FontWeight.SemiBold)
-                if (shared.isEmpty()) EmptyTabCard("No shared notes", "Notes tab-il oru note tap cheythu Share ON cheyyuka.", p)
-                else shared.forEach { n -> Surface(shape = RoundedCornerShape(14.dp), color = p.hero, modifier = Modifier.fillMaxWidth().clickable { onToggleShare(n.id) }) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(n.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.txt)
-                        Text("Tap to move back to Private", fontSize = 11.sp, color = p.sub)
-                    }
-                } }
+                if (shared.isEmpty()) EmptyTabCard("No shared notes", "Note Editor-il 'Share this note' ON cheyyuka.", p)
+                else shared.forEach { n -> NoteListCard(n, p.hero, p, { onOpenNote(n) }, { onToggleShare(n.id) }) }
             }
+        }
+    }
+}
+
+@Composable
+private fun NoteListCard(n: LpNote, bg: Color, p: LpPalette, onOpen: () -> Unit, onToggleShare: () -> Unit) {
+    val heading = n.title.ifBlank { n.body.lineSequence().firstOrNull()?.take(40) ?: "Untitled" }
+    val preview = n.body.replace("\n", " ").trim()
+    Surface(shape = RoundedCornerShape(14.dp), color = bg, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+        Row(Modifier.padding(12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(heading, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.txt, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (n.title.isNotBlank() && preview.isNotBlank()) Text(preview, fontSize = 12.sp, color = p.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(if (n.shared) "● Shared" else "Share", fontSize = 11.sp, color = if (n.shared) p.ok else p.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggleShare).padding(horizontal = 6.dp, vertical = 4.dp))
         }
     }
 }
